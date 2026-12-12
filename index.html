@@ -3639,6 +3639,24 @@ restoreTickerSavedPosition();
                 return matchesCat && matchesSearch;
             });
 
+            function formatAbsenceStatusHTML(statusText = "") {
+  const match = statusText.match(/^(.*?)(\([^)]+\))(.*)$/);
+
+  if (!match) {
+    return `<span style="color: #fde68a;">${statusText}</span>`;
+  }
+
+  const [, beforeParen, insideParen, afterParen] = match;
+
+  return `
+    <span style="display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center;">
+      ${beforeParen.trim() ? `<span style="color: #fecdd3; opacity: 0.85;">${beforeParen.trim()}</span>` : ""}
+      <span style="color: #fcd34d; font-weight: 600;">${insideParen}</span>
+      ${afterParen.trim() ? `<span style="color: #fecdd3; opacity: 0.85;">${afterParen.trim()}</span>` : ""}
+    </span>
+  `;
+}
+
             let inqBuffer = "";
             filteredList.forEach((item) => {
                 let cardColor = item.color || inquiryCategoryColorMapping[item.category] || getDefaultColorForInquiryCategory(item.category);
