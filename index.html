@@ -1966,25 +1966,6 @@
             }
         }
 
-        function formatDoctorLeaveBadge(docId, leaveInfo) {
-  if (!leaveInfo || !leaveInfo.isOnLeave) {
-    if (leaveInfo && leaveInfo.upcoming) {
-      const rangeStr =
-        leaveInfo.upcoming.startDate === leaveInfo.upcoming.endDate
-          ? leaveInfo.upcoming.startDate
-          : `${leaveInfo.upcoming.startDate} ← ${leaveInfo.upcoming.endDate}`;
-      return `<span style="color:#60a5fa; font-weight:600; font-size:0.55rem; display:block; margin-top:2px;">📅 إجازة قادمة: ${rangeStr}</span>`;
-    }
-    return "";
-  }
-
-  const reasonPart =
-    leaveInfo.leave && leaveInfo.leave.reason ? ` - ${leaveInfo.leave.reason}` : "";
-  const parenText = `(${leaveInfo.label}${reasonPart})`;
-
-  return `<span style="font-weight:bold; font-size:0.58rem; display:block; margin-top:2px;"><span style="color:#fca5a5;">⚠️ غير متواجد</span> <span style="color:#facc15;">${parenText}</span> <button type="button" onclick="quickEndDoctorLeaveNow(${docId})" style="background:#16a34a; color:#fff; border:none; border-radius:4px; padding:1px 5px; font-size:0.55rem; cursor:pointer; margin-right:3px;" title="إنهاء الإجازة وإرجاع الطبيب نشط الآن">تفعيل الآن</button></span>`;
-}
-
         function toggleSidebar() {
             const sidebar = document.getElementById('appSidebar');
             sidebar.classList.toggle('collapsed');
@@ -2216,6 +2197,21 @@
                 .filter(l => l.startDate && l.startDate > today)
                 .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
             return { isOnLeave: false, type: 'active', leave: null, upcoming: upcoming || null };
+        }
+
+        function formatDoctorLeaveBadge(docId, leaveInfo) {
+            if (!leaveInfo || !leaveInfo.isOnLeave) {
+                if (leaveInfo && leaveInfo.upcoming) {
+                    const rangeStr = leaveInfo.upcoming.startDate === leaveInfo.upcoming.endDate
+                        ? leaveInfo.upcoming.startDate
+                        : `${leaveInfo.upcoming.startDate} ← ${leaveInfo.upcoming.endDate}`;
+                    return `<span style="color:#60a5fa; font-weight:600; font-size:0.55rem; display:block; margin-top:2px;">📅 إجازة قادمة: ${rangeStr}</span>`;
+                }
+                return '';
+            }
+            const reasonPart = leaveInfo.leave && leaveInfo.leave.reason ? ` - ${leaveInfo.leave.reason}` : '';
+            const parenText = `(${leaveInfo.label}${reasonPart})`;
+            return `<span style="font-weight:bold; font-size:0.58rem; display:block; margin-top:2px;"><span style="color:#fca5a5;">⚠️ غير متواجد</span> <span style="color:#facc15;">${parenText}</span> <button type="button" onclick="quickEndDoctorLeaveNow(${docId})" style="background:#16a34a; color:#fff; border:none; border-radius:4px; padding:1px 5px; font-size:0.55rem; cursor:pointer; margin-right:3px;" title="إنهاء الإجازة وإرجاع الطبيب نشط الآن">تفعيل الآن</button></span>`;
         }
 
         function isDoctorCurrentlyOnLeave(doc) {
@@ -2522,10 +2518,7 @@
                 const leaveInfo = getDoctorActiveLeaveInfo(doc);
                 const jointBadge = doc.isJoint ? `<span class="tag-joint">⭐ مشترك</span>` : '';
                 const pinnedBadge = doc.isPinned ? `<span style="color:#facc15;">📌</span>` : '';
-                const leaveReasonTxt = leaveInfo.leave && leaveInfo.leave.reason ? ` - ${leaveInfo.leave.reason}` : '';
                 const leaveBadge = formatDoctorLeaveBadge(doc.id, leaveInfo);
-                    ? `<span style="color:#ef4444; font-weight:bold; font-size:0.58rem; display:block; margin-top:2px;">⚠️ غير متواجد (${leaveInfo.label}${leaveReasonTxt}) <button type="button" onclick="quickEndDoctorLeaveNow(${doc.id})" style="background:#16a34a; color:#fff; border:none; border-radius:4px; padding:1px 5px; font-size:0.55rem; cursor:pointer; margin-right:3px;" title="إنهاء الإجازة وإرجاع الطبيب نشط الآن">تفعيل الآن</button></span>`
-                    : (leaveInfo.upcoming ? `<span style="color:#60a5fa; font-weight:600; font-size:0.55rem; display:block; margin-top:2px;">📅 إجازة قادمة: ${leaveInfo.upcoming.startDate === leaveInfo.upcoming.endDate ? leaveInfo.upcoming.startDate : leaveInfo.upcoming.startDate + ' ← ' + leaveInfo.upcoming.endDate}</span>` : '');
                 const customBgStyle = leaveInfo.isOnLeave ? "background-color: rgba(220, 38, 38, 0.25) !important;" : (doc.customColor || "");
                 const isHighlighted = (doc.id === highlightId) ? 'highlight-pulse' : '';
                 
@@ -2579,10 +2572,7 @@
                 const leaveInfo = getDoctorActiveLeaveInfo(doc);
                 const jointBadge = doc.isJoint ? `<span class="tag-joint">⭐ مشترك</span>` : '';
                 const pinnedBadge = doc.isPinned ? `<span style="color:#facc15;">📌</span>` : '';
-                const leaveReasonTxt = leaveInfo.leave && leaveInfo.leave.reason ? ` - ${leaveInfo.leave.reason}` : '';
                 const leaveBadge = formatDoctorLeaveBadge(doc.id, leaveInfo);
-                    ? `<span style="color:#ef4444; font-weight:bold; font-size:0.58rem; display:block; margin-top:2px;">⚠️ غير متواجد (${leaveInfo.label}${leaveReasonTxt}) <button type="button" onclick="quickEndDoctorLeaveNow(${doc.id})" style="background:#16a34a; color:#fff; border:none; border-radius:4px; padding:1px 5px; font-size:0.55rem; cursor:pointer; margin-right:3px;" title="إنهاء الإجازة وإرجاع الطبيب نشط الآن">تفعيل الآن</button></span>`
-                    : (leaveInfo.upcoming ? `<span style="color:#60a5fa; font-weight:600; font-size:0.55rem; display:block; margin-top:2px;">📅 إجازة قادمة: ${leaveInfo.upcoming.startDate === leaveInfo.upcoming.endDate ? leaveInfo.upcoming.startDate : leaveInfo.upcoming.startDate + ' ← ' + leaveInfo.upcoming.endDate}</span>` : '');
                 const customBgStyle = leaveInfo.isOnLeave ? "background-color: rgba(220, 38, 38, 0.25) !important;" : (doc.customColor || "");
                 const isHighlighted = (doc.id === highlightId) ? 'highlight-pulse' : '';
                 
