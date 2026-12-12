@@ -274,7 +274,7 @@
         .offers-grid-container.offers-mode-compact { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 0.3rem; }
         .offers-grid-container.offers-mode-compact .offer-grid-card { padding: 0.3rem; font-size: 0.65rem; }
 
-        .offer-grid-card { ... transition: transform 0.15s, border-color 0.15s; }
+        .offer-grid-card { transition: transform 0.15s, border-color 0.15s; }
 .offer-grid-card:hover { border-color: var(--primary-color); transform: translateY(-2px); }
         
         .price-badge { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #ffffff; padding: 0.15rem 0.5rem; border-radius: 6px; font-weight: 800; font-size: 0.75rem; display: inline-block; box-shadow: 0 2px 6px rgba(37, 99, 235, 0.4); }
@@ -910,9 +910,34 @@
                 <input type="checkbox" id="docIsPinned" style="width:13px; height:13px;">
                 <label for="docIsPinned" style="font-weight:700; color:var(--primary-color);">📌 تثبيت في أعلى القائمة</label>
             </div>
-            <div style="display:flex; align-items:center; gap:0.25rem; background:rgba(220,38,38,0.1); padding:0.2rem 0.35rem; border-radius:6px; border:1px solid var(--danger-color);">
-                <input type="checkbox" id="docIsLeave" style="width:13px; height:13px;">
-                <label for="docIsLeave" style="font-weight:700; color:#ef4444;">طبيب في إجازة / غير متواجد</label>
+            <div style="display:flex; flex-direction:column; gap:0.25rem; background:rgba(220,38,38,0.08); padding:0.35rem; border-radius:6px; border:1px solid var(--danger-color);">
+                <div style="display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:0.2rem;">
+                    <div style="display:flex; align-items:center; gap:0.25rem;">
+                        <input type="checkbox" id="docIsLeave" style="width:13px; height:13px;" onchange="toggleDoctorLeaveOptionsUI()">
+                        <label for="docIsLeave" style="font-weight:700; color:#ef4444; cursor:pointer;">إجازة مفتوحة (يدوي لحين الإلغاء)</label>
+                    </div>
+                    <span style="font-size:0.6rem; color:var(--text-muted);">أو حدد إجازات استثنائية بتواريخ بالأسفل 👇</span>
+                </div>
+
+                <div style="border-top:1px dashed rgba(220,38,38,0.35); padding-top:0.25rem; margin-top:0.1rem;">
+                    <label style="font-size:0.66rem; font-weight:700; color:#fca5a5; display:block; margin-bottom:0.2rem;"><i class="fa-solid fa-calendar-xmark"></i> الإجازات الاستثنائية المجدولة (يرجع الطبيب نشط تلقائياً بعد انتهائها):</label>
+                    <div style="display:grid; grid-template-columns: 1fr 1fr 1.2fr auto; gap:0.2rem; align-items:end;">
+                        <div style="display:flex; flex-direction:column; gap:0.05rem;">
+                            <span style="font-size:0.58rem; color:var(--text-muted);">من تاريخ:</span>
+                            <input type="date" id="newLeaveStart" class="form-control" style="font-size:0.62rem; padding:0.18rem;" onchange="syncNewLeaveEndDate()">
+                        </div>
+                        <div style="display:flex; flex-direction:column; gap:0.05rem;">
+                            <span style="font-size:0.58rem; color:var(--text-muted);">إلى تاريخ:</span>
+                            <input type="date" id="newLeaveEnd" class="form-control" style="font-size:0.62rem; padding:0.18rem;">
+                        </div>
+                        <div style="display:flex; flex-direction:column; gap:0.05rem;">
+                            <span style="font-size:0.58rem; color:var(--text-muted);">السبب (اختياري):</span>
+                            <input type="text" id="newLeaveReason" class="form-control" placeholder="مثال: عارضة / سفر" style="font-size:0.62rem; padding:0.18rem;">
+                        </div>
+                        <button type="button" class="btn btn-danger" style="padding:0.22rem 0.45rem; font-size:0.62rem; height:25px;" onclick="addDoctorExceptionLeave()"><i class="fa-solid fa-plus"></i> إضافة</button>
+                    </div>
+                    <div id="docExceptionLeavesList" style="display:flex; flex-direction:column; gap:0.2rem; margin-top:0.25rem;"></div>
+                </div>
             </div>
 
             <!-- الفترة الأولى -->
@@ -1696,6 +1721,7 @@
 
             updateLiveClockAndDate();
             setInterval(updateLiveClockAndDate, 1000);
+            setInterval(() => { renderDoctors(); }, 60000);
 
             loadAllAppData();
             initFloatingOffersDrag();
@@ -2141,6 +2167,140 @@
             return lines.join('\n');
         }
 
+        let currentEditingDoctorLeaves = [];
+
+        function getTodayLocalISO() {
+            const now = new Date();
+            now.setHours(now.getHours() + timezoneOffsetHours);
+            const offsetMs = now.getTimezoneOffset() * 60000;
+            return new Date(now.getTime() - offsetMs).toISOString().split('T')[0];
+        }
+
+        function getDoctorActiveLeaveInfo(doc) {
+            const today = getTodayLocalISO();
+            const leaves = Array.isArray(doc.exceptionLeaves) ? doc.exceptionLeaves : [];
+            const activeException = leaves.find(l => l.startDate && l.endDate && l.startDate <= today && l.endDate >= today);
+            if (activeException) {
+                return {
+                    isOnLeave: true,
+                    type: 'exception',
+                    leave: activeException,
+                    label: activeException.startDate === activeException.endDate
+                        ? `إجازة يوم ${activeException.startDate}`
+                        : `إجازة حتى ${activeException.endDate}`
+                };
+            }
+            if (doc.isLeave) {
+                return { isOnLeave: true, type: 'manual', leave: null, label: 'إجازة مفتوحة' };
+            }
+            const upcoming = leaves
+                .filter(l => l.startDate && l.startDate > today)
+                .sort((a, b) => a.startDate.localeCompare(b.startDate))[0];
+            return { isOnLeave: false, type: 'active', leave: null, upcoming: upcoming || null };
+        }
+
+        function isDoctorCurrentlyOnLeave(doc) {
+            return getDoctorActiveLeaveInfo(doc).isOnLeave;
+        }
+
+        function syncNewLeaveEndDate() {
+            const s = document.getElementById('newLeaveStart');
+            const e = document.getElementById('newLeaveEnd');
+            if (s && e && (!e.value || e.value < s.value)) {
+                e.value = s.value;
+            }
+        }
+
+        function toggleDoctorLeaveOptionsUI() {
+            renderModalExceptionLeavesList();
+        }
+
+        function renderModalExceptionLeavesList() {
+            const container = document.getElementById('docExceptionLeavesList');
+            if (!container) return;
+            const today = getTodayLocalISO();
+            if (!currentEditingDoctorLeaves || currentEditingDoctorLeaves.length === 0) {
+                container.innerHTML = `<div style="font-size:0.6rem; color:var(--text-muted); padding:0.15rem 0.25rem;">لا توجد إجازات استثنائية مسجلة لهذا الطبيب.</div>`;
+                return;
+            }
+            const sorted = [...currentEditingDoctorLeaves].sort((a, b) => a.startDate.localeCompare(b.startDate));
+            container.innerHTML = sorted.map((lv) => {
+                const origIdx = currentEditingDoctorLeaves.indexOf(lv);
+                const isCurrent = lv.startDate <= today && lv.endDate >= today;
+                const isPast = lv.endDate < today;
+                const statusBadge = isCurrent
+                    ? `<span style="background:#dc2626; color:#fff; padding:1px 5px; border-radius:4px; font-size:0.55rem; font-weight:700;">سارية الآن</span>`
+                    : isPast
+                    ? `<span style="background:rgba(161,161,170,0.2); color:#a1a1aa; padding:1px 5px; border-radius:4px; font-size:0.55rem;">منتهية</span>`
+                    : `<span style="background:rgba(59,130,246,0.25); color:#93c5fd; padding:1px 5px; border-radius:4px; font-size:0.55rem; font-weight:700;">قادمة</span>`;
+                const periodTxt = lv.startDate === lv.endDate ? `يوم ${lv.startDate}` : `من ${lv.startDate} إلى ${lv.endDate}`;
+                return `
+                    <div style="display:flex; justify-content:space-between; align-items:center; background:var(--bg-surface); border:1px solid ${isCurrent ? 'var(--danger-color)' : 'var(--border-color)'}; padding:0.2rem 0.35rem; border-radius:5px; font-size:0.62rem;">
+                        <div style="display:flex; align-items:center; gap:0.3rem; flex-wrap:wrap;">
+                            ${statusBadge}
+                            <strong style="color:var(--text-main);">${periodTxt}</strong>
+                            ${lv.reason ? `<span style="color:#fde047;">(${lv.reason})</span>` : ''}
+                        </div>
+                        <button type="button" class="btn btn-danger" style="padding:0.08rem 0.25rem; font-size:0.55rem;" onclick="removeDoctorExceptionLeave(${origIdx})" title="حذف الإجازة"><i class="fa-solid fa-trash"></i></button>
+                    </div>`;
+            }).join('');
+        }
+
+        function addDoctorExceptionLeave() {
+            const startEl = document.getElementById('newLeaveStart');
+            const endEl = document.getElementById('newLeaveEnd');
+            const reasonEl = document.getElementById('newLeaveReason');
+            const startDate = startEl ? startEl.value : "";
+            const endDate = endEl ? endEl.value : "";
+            const reason = reasonEl ? reasonEl.value.trim() : "";
+
+            if (!startDate || !endDate) return alert("يرجى تحديد تاريخ البداية والنهاية للإجازة!");
+            if (endDate < startDate) return alert("تاريخ نهاية الإجازة يجب أن يكون مساوياً أو بعد تاريخ البداية!");
+
+            currentEditingDoctorLeaves.push({
+                id: 'lv_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
+                startDate,
+                endDate,
+                reason
+            });
+            if (reasonEl) reasonEl.value = "";
+            renderModalExceptionLeavesList();
+            playChirpSound();
+        }
+
+        function removeDoctorExceptionLeave(idx) {
+            currentEditingDoctorLeaves.splice(idx, 1);
+            renderModalExceptionLeavesList();
+            playChirpSound();
+        }
+
+        function quickEndDoctorLeaveNow(docId) {
+            const doc = doctorsData.find(d => d.id === docId);
+            if (!doc) return;
+            const today = getTodayLocalISO();
+            const yesterdayDate = new Date();
+            yesterdayDate.setHours(yesterdayDate.getHours() + timezoneOffsetHours);
+            yesterdayDate.setDate(yesterdayDate.getDate() - 1);
+            const offsetMs = yesterdayDate.getTimezoneOffset() * 60000;
+            const yesterdayISO = new Date(yesterdayDate.getTime() - offsetMs).toISOString().split('T')[0];
+
+            doc.isLeave = false;
+            if (Array.isArray(doc.exceptionLeaves)) {
+                doc.exceptionLeaves = doc.exceptionLeaves.map(lv => {
+                    if (lv.startDate <= today && lv.endDate >= today) {
+                        return {
+                            ...lv,
+                            startDate: lv.startDate > yesterdayISO ? yesterdayISO : lv.startDate,
+                            endDate: yesterdayISO
+                        };
+                    }
+                    return lv;
+                });
+            }
+            syncToCloud();
+            playChirpSound();
+        }
+
         function copyDoctorForClient(id) {
             const doc = doctorsData.find(d => d.id === id);
             if (!doc) return;
@@ -2178,13 +2338,17 @@
             }
 
             let clientText = `الدكتور: ${doc.name} ${doc.nationality || ''}\nالتخصص: ${doc.specialty}\nالكشفية: ${doc.fee || '75 ريال'}\n\nمواعيد الدوام:\n` + timingLines.join('\n');
-            if (doc.isLeave) clientText += `\n⚠️ تنبيه: غير متواجد (في إجازة).`;
+            const leaveStatus = getDoctorActiveLeaveInfo(doc);
+            if (leaveStatus.isOnLeave) {
+                const reasonPart = leaveStatus.leave && leaveStatus.leave.reason ? ` (${leaveStatus.leave.reason})` : '';
+                clientText += `\n⚠️ تنبيه: غير متواجد حالياً (${leaveStatus.label}${reasonPart}).`;
+            }
             
             copyTextToClipboard(clientText, "تم نسخ بيانات الدكتور للعميل:");
         }
 
         function checkDocActiveForTimeAndDay(doc, currentDay, currentHour24) {
-            if (doc.isLeave) return false;
+            if (isDoctorCurrentlyOnLeave(doc)) return false;
             let checkShiftsList = (daysArr, shiftsArr) => {
                 if (!daysArr || daysArr.length === 0 || daysArr.includes(currentDay)) {
                     if (!shiftsArr || shiftsArr.length === 0) return true;
@@ -2320,7 +2484,7 @@
             const wissamList = getSortedDoctorsListForBranch('الوسام').filter(d => (!search || (d.searchKey && d.searchKey.includes(search))) && (!selectedSpecialty || d.specialty === selectedSpecialty) && (d.branch === "الوسام" || d.isJoint));
 
             function isDoctorAvailableToday(doc, targetDay) {
-                if (doc.isLeave) return false;
+                if (isDoctorCurrentlyOnLeave(doc)) return false;
                 let checkDays = (daysArr) => {
                     if (!daysArr || daysArr.length === 0) return true;
                     return daysArr.includes(targetDay);
@@ -2336,10 +2500,14 @@
                     todayMashyDocs.push(doc.name);
                 }
 
+                const leaveInfo = getDoctorActiveLeaveInfo(doc);
                 const jointBadge = doc.isJoint ? `<span class="tag-joint">⭐ مشترك</span>` : '';
                 const pinnedBadge = doc.isPinned ? `<span style="color:#facc15;">📌</span>` : '';
-                const leaveBadge = doc.isLeave ? `<span style="color:#ef4444; font-weight:bold; font-size:0.58rem;">⚠️ غير متواجد (إجازة)</span>` : '';
-                const customBgStyle = doc.isLeave ? "background-color: rgba(220, 38, 38, 0.25) !important;" : (doc.customColor || "");
+                const leaveReasonTxt = leaveInfo.leave && leaveInfo.leave.reason ? ` - ${leaveInfo.leave.reason}` : '';
+                const leaveBadge = leaveInfo.isOnLeave
+                    ? `<span style="color:#ef4444; font-weight:bold; font-size:0.58rem; display:block; margin-top:2px;">⚠️ غير متواجد (${leaveInfo.label}${leaveReasonTxt}) <button type="button" onclick="quickEndDoctorLeaveNow(${doc.id})" style="background:#16a34a; color:#fff; border:none; border-radius:4px; padding:1px 5px; font-size:0.55rem; cursor:pointer; margin-right:3px;" title="إنهاء الإجازة وإرجاع الطبيب نشط الآن">تفعيل الآن</button></span>`
+                    : (leaveInfo.upcoming ? `<span style="color:#60a5fa; font-weight:600; font-size:0.55rem; display:block; margin-top:2px;">📅 إجازة قادمة: ${leaveInfo.upcoming.startDate === leaveInfo.upcoming.endDate ? leaveInfo.upcoming.startDate : leaveInfo.upcoming.startDate + ' ← ' + leaveInfo.upcoming.endDate}</span>` : '');
+                const customBgStyle = leaveInfo.isOnLeave ? "background-color: rgba(220, 38, 38, 0.25) !important;" : (doc.customColor || "");
                 const isHighlighted = (doc.id === highlightId) ? 'highlight-pulse' : '';
                 
                 // زر الوسوم مكان زر الحذف (فتح النافذة باتجاه اليسار/الداخل لكي تظهر بوضوح)
@@ -2389,10 +2557,14 @@
                     todayWissamDocs.push(doc.name);
                 }
 
+                const leaveInfo = getDoctorActiveLeaveInfo(doc);
                 const jointBadge = doc.isJoint ? `<span class="tag-joint">⭐ مشترك</span>` : '';
                 const pinnedBadge = doc.isPinned ? `<span style="color:#facc15;">📌</span>` : '';
-                const leaveBadge = doc.isLeave ? `<span style="color:#ef4444; font-weight:bold; font-size:0.58rem;">⚠️ غير متواجد (إجازة)</span>` : '';
-                const customBgStyle = doc.isLeave ? "background-color: rgba(220, 38, 38, 0.25) !important;" : (doc.customColor || "");
+                const leaveReasonTxt = leaveInfo.leave && leaveInfo.leave.reason ? ` - ${leaveInfo.leave.reason}` : '';
+                const leaveBadge = leaveInfo.isOnLeave
+                    ? `<span style="color:#ef4444; font-weight:bold; font-size:0.58rem; display:block; margin-top:2px;">⚠️ غير متواجد (${leaveInfo.label}${leaveReasonTxt}) <button type="button" onclick="quickEndDoctorLeaveNow(${doc.id})" style="background:#16a34a; color:#fff; border:none; border-radius:4px; padding:1px 5px; font-size:0.55rem; cursor:pointer; margin-right:3px;" title="إنهاء الإجازة وإرجاع الطبيب نشط الآن">تفعيل الآن</button></span>`
+                    : (leaveInfo.upcoming ? `<span style="color:#60a5fa; font-weight:600; font-size:0.55rem; display:block; margin-top:2px;">📅 إجازة قادمة: ${leaveInfo.upcoming.startDate === leaveInfo.upcoming.endDate ? leaveInfo.upcoming.startDate : leaveInfo.upcoming.startDate + ' ← ' + leaveInfo.upcoming.endDate}</span>` : '');
+                const customBgStyle = leaveInfo.isOnLeave ? "background-color: rgba(220, 38, 38, 0.25) !important;" : (doc.customColor || "");
                 const isHighlighted = (doc.id === highlightId) ? 'highlight-pulse' : '';
                 
                 const tagsHeaderHtml = doc.tags ? `
@@ -2450,6 +2622,12 @@
             document.getElementById('docBranch').value = "معشي"; document.getElementById('docShiftsCount').value = "1";
             toggleShiftsConfigurationUI();
             document.getElementById('docIsJoint').checked = false; document.getElementById('docIsPinned').checked = false; document.getElementById('docIsLeave').checked = false;
+            currentEditingDoctorLeaves = [];
+            const todayISO = getTodayLocalISO();
+            if (document.getElementById('newLeaveStart')) document.getElementById('newLeaveStart').value = todayISO;
+            if (document.getElementById('newLeaveEnd')) document.getElementById('newLeaveEnd').value = todayISO;
+            if (document.getElementById('newLeaveReason')) document.getElementById('newLeaveReason').value = "";
+            renderModalExceptionLeavesList();
             document.querySelectorAll('.shift1-days, .shift2-days').forEach(c => c.checked = false);
             document.getElementById('shift1ShiftsListContainer').innerHTML = "";
             document.getElementById('shift2ShiftsListContainer').innerHTML = "";
@@ -2486,7 +2664,8 @@
                 branch: document.getElementById('docBranch').value, shiftsCount, shift1Days, shifts1,
                 shift2Days, shifts2, customColor: document.getElementById('docCustomColor').value,
                 isJoint: document.getElementById('docIsJoint').checked, isPinned: document.getElementById('docIsPinned').checked,
-                isLeave: document.getElementById('docIsLeave').checked, notes: document.getElementById('docNotes').value,
+                isLeave: document.getElementById('docIsLeave').checked, exceptionLeaves: [...currentEditingDoctorLeaves],
+                notes: document.getElementById('docNotes').value,
                 tags: document.getElementById('docTags').value.trim()
             };
             if (!docObj.name) return alert("أدخل اسم الطبيب!");
@@ -2505,6 +2684,12 @@
             document.getElementById('docCustomColor').value = doc.customColor || ""; 
             document.getElementById('docIsJoint').checked = !!doc.isJoint;
             document.getElementById('docIsPinned').checked = !!doc.isPinned; document.getElementById('docIsLeave').checked = !!doc.isLeave;
+            currentEditingDoctorLeaves = Array.isArray(doc.exceptionLeaves) ? JSON.parse(JSON.stringify(doc.exceptionLeaves)) : [];
+            const todayISOEdit = getTodayLocalISO();
+            if (document.getElementById('newLeaveStart')) document.getElementById('newLeaveStart').value = todayISOEdit;
+            if (document.getElementById('newLeaveEnd')) document.getElementById('newLeaveEnd').value = todayISOEdit;
+            if (document.getElementById('newLeaveReason')) document.getElementById('newLeaveReason').value = "";
+            renderModalExceptionLeavesList();
             document.querySelectorAll('.shift1-days').forEach(c => c.checked = doc.shift1Days ? doc.shift1Days.includes(c.value) : false);
             
             const container1 = document.getElementById('shift1ShiftsListContainer');
