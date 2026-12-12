@@ -1966,6 +1966,25 @@
             }
         }
 
+        function formatDoctorLeaveBadge(docId, leaveInfo) {
+  if (!leaveInfo || !leaveInfo.isOnLeave) {
+    if (leaveInfo && leaveInfo.upcoming) {
+      const rangeStr =
+        leaveInfo.upcoming.startDate === leaveInfo.upcoming.endDate
+          ? leaveInfo.upcoming.startDate
+          : `${leaveInfo.upcoming.startDate} ← ${leaveInfo.upcoming.endDate}`;
+      return `<span style="color:#60a5fa; font-weight:600; font-size:0.55rem; display:block; margin-top:2px;">📅 إجازة قادمة: ${rangeStr}</span>`;
+    }
+    return "";
+  }
+
+  const reasonPart =
+    leaveInfo.leave && leaveInfo.leave.reason ? ` - ${leaveInfo.leave.reason}` : "";
+  const parenText = `(${leaveInfo.label}${reasonPart})`;
+
+  return `<span style="font-weight:bold; font-size:0.58rem; display:block; margin-top:2px;"><span style="color:#fca5a5;">⚠️ غير متواجد</span> <span style="color:#facc15;">${parenText}</span> <button type="button" onclick="quickEndDoctorLeaveNow(${docId})" style="background:#16a34a; color:#fff; border:none; border-radius:4px; padding:1px 5px; font-size:0.55rem; cursor:pointer; margin-right:3px;" title="إنهاء الإجازة وإرجاع الطبيب نشط الآن">تفعيل الآن</button></span>`;
+}
+
         function toggleSidebar() {
             const sidebar = document.getElementById('appSidebar');
             sidebar.classList.toggle('collapsed');
@@ -2504,7 +2523,7 @@
                 const jointBadge = doc.isJoint ? `<span class="tag-joint">⭐ مشترك</span>` : '';
                 const pinnedBadge = doc.isPinned ? `<span style="color:#facc15;">📌</span>` : '';
                 const leaveReasonTxt = leaveInfo.leave && leaveInfo.leave.reason ? ` - ${leaveInfo.leave.reason}` : '';
-                const leaveBadge = leaveInfo.isOnLeave
+                const leaveBadge = formatDoctorLeaveBadge(doc.id, leaveInfo);
                     ? `<span style="color:#ef4444; font-weight:bold; font-size:0.58rem; display:block; margin-top:2px;">⚠️ غير متواجد (${leaveInfo.label}${leaveReasonTxt}) <button type="button" onclick="quickEndDoctorLeaveNow(${doc.id})" style="background:#16a34a; color:#fff; border:none; border-radius:4px; padding:1px 5px; font-size:0.55rem; cursor:pointer; margin-right:3px;" title="إنهاء الإجازة وإرجاع الطبيب نشط الآن">تفعيل الآن</button></span>`
                     : (leaveInfo.upcoming ? `<span style="color:#60a5fa; font-weight:600; font-size:0.55rem; display:block; margin-top:2px;">📅 إجازة قادمة: ${leaveInfo.upcoming.startDate === leaveInfo.upcoming.endDate ? leaveInfo.upcoming.startDate : leaveInfo.upcoming.startDate + ' ← ' + leaveInfo.upcoming.endDate}</span>` : '');
                 const customBgStyle = leaveInfo.isOnLeave ? "background-color: rgba(220, 38, 38, 0.25) !important;" : (doc.customColor || "");
@@ -2561,7 +2580,7 @@
                 const jointBadge = doc.isJoint ? `<span class="tag-joint">⭐ مشترك</span>` : '';
                 const pinnedBadge = doc.isPinned ? `<span style="color:#facc15;">📌</span>` : '';
                 const leaveReasonTxt = leaveInfo.leave && leaveInfo.leave.reason ? ` - ${leaveInfo.leave.reason}` : '';
-                const leaveBadge = leaveInfo.isOnLeave
+                const leaveBadge = formatDoctorLeaveBadge(doc.id, leaveInfo);
                     ? `<span style="color:#ef4444; font-weight:bold; font-size:0.58rem; display:block; margin-top:2px;">⚠️ غير متواجد (${leaveInfo.label}${leaveReasonTxt}) <button type="button" onclick="quickEndDoctorLeaveNow(${doc.id})" style="background:#16a34a; color:#fff; border:none; border-radius:4px; padding:1px 5px; font-size:0.55rem; cursor:pointer; margin-right:3px;" title="إنهاء الإجازة وإرجاع الطبيب نشط الآن">تفعيل الآن</button></span>`
                     : (leaveInfo.upcoming ? `<span style="color:#60a5fa; font-weight:600; font-size:0.55rem; display:block; margin-top:2px;">📅 إجازة قادمة: ${leaveInfo.upcoming.startDate === leaveInfo.upcoming.endDate ? leaveInfo.upcoming.startDate : leaveInfo.upcoming.startDate + ' ← ' + leaveInfo.upcoming.endDate}</span>` : '');
                 const customBgStyle = leaveInfo.isOnLeave ? "background-color: rgba(220, 38, 38, 0.25) !important;" : (doc.customColor || "");
@@ -3638,178 +3657,6 @@ restoreTickerSavedPosition();
                 if (search && !matchesCat && matchesSearch) return true;
                 return matchesCat && matchesSearch;
             });
-
-            import React from "react";
-
-// دالة فصل حالة الغياب عن السبب الموجود بين القوسين
-function renderAbsenceStatus(statusText = "") {
-  const match = statusText.match(/^(.*?)(\([^)]+\))(.*)$/);
-
-  if (!match) {
-    return (
-      <span className="text-amber-300/80 font-medium text-xs">
-        {statusText}
-      </span>
-    );
-  }
-
-  const [, beforeParen, insideParen, afterParen] = match;
-
-  return (
-    <span className="inline-flex flex-wrap items-center gap-1 text-xs leading-relaxed">
-      {/* "غير متواجد" بلون أفتح وأهدى من الأحمر */}
-      {beforeParen.trim() && (
-        <span className="text-rose-200/80 font-medium">
-          {beforeParen.trim()}
-        </span>
-      )}
-
-      {/* النص بين القوسين باللون الأصفر */}
-      <span className="text-amber-300 font-semibold">
-        {insideParen}
-      </span>
-
-      {afterParen.trim() && (
-        <span className="text-rose-200/80">
-          {afterParen.trim()}
-        </span>
-      )}
-    </span>
-  );
-}
-
-const DOCTORS_DATA = [
-  {
-    id: 1,
-    name: "د. فؤاد بعث",
-    nationality: "مصري",
-    status: "غير متواجد (إجازة مفتوحة)",
-    isAbsent: true,
-    specialty: "طبيب عام / طوارئ",
-    price: "75 ريال",
-    schedule: "السبت إلى الخميس 2م - 10م",
-    notes: "",
-  },
-  {
-    id: 2,
-    name: "د. مصعب ميرغني",
-    nationality: "سوداني",
-    status: "غير متواجد (إجازة مفتوحة)",
-    isAbsent: true,
-    specialty: "طبيب عام / طوارئ",
-    price: "75 ريال",
-    schedule: "السبت إلى الخميس 2م - 10م",
-    notes: "",
-  },
-  {
-    id: 3,
-    name: "د. تبيان كمال الدين",
-    nationality: "سودانية",
-    status: "غير متواجد (إجازة حتى 2026 - عارضة 12-14)",
-    isAbsent: true,
-    specialty: "طبيب عام أسنان",
-    price: "75 ريال",
-    schedule: "السبت إلى الخميس 2:30م - 10:30م",
-    notes: "من 3 سنوات تستقبل حالات",
-  },
-  {
-    id: 4,
-    name: "د. إيهاب هاشم",
-    nationality: "مصري",
-    status: "متواجد",
-    isAbsent: false,
-    specialty: "طبيب عام أسنان",
-    price: "75 ريال",
-    schedule: "السبت إلى الخميس 9ص - 5م",
-    notes: "المتابعة يوم الجمعة بـ 100 ريال يشمل العصب",
-  },
-];
-
-export default function DoctorsScheduleTable() {
-  return (
-    <div dir="rtl" className="min-h-screen bg-[#141722] text-slate-100 p-4 font-sans">
-      <div className="max-w-5xl mx-auto rounded-xl overflow-hidden border border-slate-700/60 shadow-xl">
-        {/* رأس القسم */}
-        <div className="bg-[#1c2030] px-4 py-3 flex items-center justify-between border-b border-slate-700/60">
-          <h2 className="text-amber-400 font-bold text-base">
-            أطباء الفروع
-          </h2>
-          <span className="text-xs text-slate-400">
-            {DOCTORS_DATA.length} أطباء
-          </span>
-        </div>
-
-        {/* جدول البيانات */}
-        <div className="overflow-x-auto">
-          <table className="w-full text-right border-collapse">
-            <thead>
-              <tr className="bg-[#181c29] text-slate-300 text-xs border-b border-slate-700/60">
-                <th className="py-3 px-4">الطبيب والجنسية</th>
-                <th className="py-3 px-4">التخصص</th>
-                <th className="py-3 px-4">الكشف</th>
-                <th className="py-3 px-4">المواعيد</th>
-                <th className="py-3 px-4">الملاحظات</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-800/70 text-sm">
-              {DOCTORS_DATA.map((doc) => (
-                <tr
-                  key={doc.id}
-                  className={
-                    doc.isAbsent
-                      ? "bg-[#4a2232]/85 hover:bg-[#542739] transition-colors"
-                      : "bg-[#1a434e]/85 hover:bg-[#1f4f5c] transition-colors"
-                  }
-                >
-                  {/* الطبيب والحالة */}
-                  <td className="py-3 px-4 align-top">
-                    <div className="font-bold text-white">{doc.name}</div>
-
-                    {doc.isAbsent && (
-                      <div className="mt-1 flex items-start gap-1.5">
-                        <span className="text-amber-400 text-xs mt-0.5">▲</span>
-                        {renderAbsenceStatus(doc.status)}
-                      </div>
-                    )}
-
-                    {doc.nationality && (
-                      <span className="inline-block mt-1.5 px-2 py-0.5 text-[11px] rounded bg-teal-500/20 text-teal-200 border border-teal-400/30">
-                        {doc.nationality}
-                      </span>
-                    )}
-                  </td>
-
-                  {/* التخصص */}
-                  <td className="py-3 px-4 align-top text-slate-200">
-                    {doc.specialty}
-                  </td>
-
-                  {/* الكشف */}
-                  <td className="py-3 px-4 align-top font-semibold text-amber-200">
-                    {doc.price}
-                  </td>
-
-                  {/* المواعيد */}
-                  <td className="py-3 px-4 align-top text-slate-200">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-amber-400 text-xs">🕒</span>
-                      <span>{doc.schedule}</span>
-                    </div>
-                  </td>
-
-                  {/* الملاحظات */}
-                  <td className="py-3 px-4 align-top text-xs text-slate-300 max-w-xs">
-                    {doc.notes || "—"}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-  );
-}
 
             let inqBuffer = "";
             filteredList.forEach((item) => {
