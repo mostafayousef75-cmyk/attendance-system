@@ -2457,20 +2457,37 @@
             modalClockInterval = setInterval(updateModalLiveClock, 1000);
         }
 
-        function getSortedDoctorsListForBranch(branchName) {
-            let baseList = [...doctorsData];
-            baseList.sort((a, b) => (a.isPinned && !b.isPinned) ? -1 : (!a.isPinned && b.isPinned) ? 1 : 0);
-            let orderArr = (branchName === 'معشي') ? mashyCustomOrder : wissamCustomOrder;
-            if (orderArr && orderArr.length > 0) {
-                baseList.sort((a, b) => {
-                    if (a.isPinned && !b.isPinned) return -1;
-                    if (!a.isPinned && b.isPinned) return 1;
-                    let idxA = orderArr.indexOf(a.id), idxB = orderArr.indexOf(b.id);
-                    return (idxA === -1 ? 9999 : idxA) - (idxB === -1 ? 9999 : idxB);
-                });
-            }
-            return baseList;
+        function getOriginalDoctorRank(doc, branchName) {
+    const orderArr = (branchName === 'معشي') ? mashyCustomOrder : wissamCustomOrder;
+    const customIdx = Array.isArray(orderArr) ? orderArr.indexOf(doc.id) : -1;
+    if (customIdx !== -1) return customIdx;
+    const baseIdx = doctorsData.findIndex(d => d.id === doc.id);
+    return 10000 + (baseIdx === -1 ? 9999 : baseIdx);
+}
+
+function getSortedDoctorsListForBranch(branchName) {
+    const branchDocs = doctorsData.filter(d => (branchName === 'معشي') ? (d.branch === "معشي" || d.isJoint) : (d.branch === "الوسام" || d.isJoint));
+
+    return branchDocs.sort((a, b) => {
+        const aOnLeave = isDoctorCurrentlyOnLeave(a);
+        const bOnLeave = isDoctorCurrentlyOnLeave(b);
+
+        // الأطباء في إجازة ينزلون دائماً تحت الأطباء النشطين
+        if (aOnLeave !== bOnLeave) {
+            return aOnLeave ? 1 : -1;
         }
+
+        // بين الأطباء النشطين: المثبتون أولاً ثم حسب الترتيب الأصلي
+        if (!aOnLeave && !bOnLeave) {
+            if (!!a.isPinned !== !!b.isPinned) {
+                return a.isPinned ? -1 : 1;
+            }
+        }
+
+        // الحفاظ على الترتيب الأصلي للجميع (بما فيهم من هم في إجازة) حتى يعودوا لنفس مكانهم عند التفعيل
+        return getOriginalDoctorRank(a, branchName) - getOriginalDoctorRank(b, branchName);
+    });
+}
 
         function renderDoctors(highlightId = null) {
             const searchInput = document.getElementById('docSearchInput'), search = searchInput ? cleanSearchText(searchInput.value) : "";
@@ -2501,9 +2518,9 @@
 
             let todayMashyDocs = [], todayWissamDocs = [];
 
-            const mashyList = getSortedDoctorsListForBranch('معشي').filter(d => (!search || (d.searchKey && d.searchKey.includes(search))) && (!selectedSpecialty || d.specialty === selectedSpecialty) && (d.branch === "معشي" || d.isJoint));
-            const wissamList = getSortedDoctorsListForBranch('الوسام').filter(d => (!search || (d.searchKey && d.searchKey.includes(search))) && (!selectedSpecialty || d.specialty === selectedSpecialty) && (d.branch === "الوسام" || d.isJoint));
-
+            const mashyList = getSortedDoctorsListForBranch('معشي').filter(d => (!search || (d.searchKey && d.searchKey.includes(search))) && (!selectedSpecialty || d.specialty === selectedSpecialty));
+const wissamList = getSortedDoctorsListForBranch('الوسام').filter(d => (!search || (d.searchKey && d.searchKey.includes(search))) && (!selectedSpecialty || d.specialty === selectedSpecialty));
+            
             function isDoctorAvailableToday(doc, targetDay) {
                 if (isDoctorCurrentlyOnLeave(doc)) return false;
                 let checkDays = (daysArr) => {
